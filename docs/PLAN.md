@@ -202,6 +202,36 @@ without the route (game:frontend). Not broken: engine:project (the
 nudge above left main RAM and the picture alone, so it passed; its subject is
 the same as eb:equivalence's through another path).
 
+## Review of the three accepted games (2026-11-30, chimera#674)
+
+The owner decided to keep the core on the roster as it is and to keep
+accepting Excite Boxing, with the README saying what works (user-decided,
+2026-11-30). What the review found:
+
+- **Excite Boxing: the match does not take input, in upstream too.** From
+  a state in round 1, 600 frames with nothing pressed and with each pad
+  button held give the same run: the player is hit at the same moment, the
+  opponent is never hit, the clock runs the same. Upstream's unmodified
+  sources at the commit this core builds, driven by a small headless program
+  with the same register values its Windows program sets, give the same
+  pictures pixel for pixel at frame 2200. The match is played with the
+  infrared gloves: MAME models them as Punch and Guard for each hand, sent
+  as 8-bit reports on IN1 bit 0, each raising an I/O interrupt. XaviXEmu has
+  no glove model. A trial glove model after MAME's, in a scratch copy, made
+  the game react (the round's clock stopped) and then lock up, because the
+  interrupt was never acknowledged; MAME too marks the game not working. IN1
+  bit 3 opens the game's hidden "BOXING DEBUG MENU". Not committed.
+- **IDATEN Jump and MX Dirt Rebel: read from the source only (no copies).**
+  XaviXEmu 0.3.1 draws the whole picture once at the end of a frame, and the
+  raster position registers `$6ffa`/`$6ffb` neither raise an interrupt nor
+  read back, so per-line road and sky effects cannot be drawn. 0.4.1's
+  published change notes say it added exactly this; its source was not
+  published. MAME says IDATEN Jump uses MX Dirt Rebel's engine. The
+  reporter of chimera#674 saw the same picture in standalone 0.3.1 and the
+  right one in 0.4.1.
+- **A misleading name.** MAME calls bit `$04` "Jump" in IDATEN Jump; this
+  core calls it Pause, as upstream's docs do. It is wired either way.
+
 ## Questions for the owner
 
 - The three games the core accepts: is it right to accept `ttv_mx` and

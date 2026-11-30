@@ -16,11 +16,17 @@ Only the games whose controls are plain: a pad of four directions and two
 buttons that the machine reads as bits of one register. XaviXEmu recognises 28
 ROM sets in the version this core builds, and this core accepts three of them:
 
-| Set | Game | Tried |
+| Set | Game | What works |
 |---|---|---|
-| `epo_ebox` | Excite Boxing (Japan) | yes, see docs/PLAN.md |
-| `ttv_mx` | MX Dirt Rebel | no: no copy was on hand |
-| `tom_jump` | IDATEN Jump: Gekisou IDATEN Battle (Japan) | no: no copy was on hand |
+| `epo_ebox` | Excite Boxing (Japan) | the menus, up to round 1. A match cannot be played: it is played with infrared gloves, which XaviXEmu does not emulate |
+| `ttv_mx` | MX Dirt Rebel | not tried here (no copy). Reported to have wrong graphics; XaviXEmu's version this core builds rates it as reaching the title and menus |
+| `tom_jump` | IDATEN Jump: Gekisou IDATEN Battle (Japan) | not tried here (no copy). The road and sky are drawn wrong (chimera#674), as in standalone XaviXEmu 0.3.1 |
+
+None of the three can be played through. Each problem is in XaviXEmu itself,
+not in this core: the core shows what XaviXEmu's published source shows.
+XaviXEmu 0.4.1 fixes the racing games' road and sky, but only its program was
+published, not its source code; this core will move to that source if it comes
+out. docs/PLAN.md has the measurements.
 
 The other 25 sets are recognised and refused, with a message that names the
 game and says why: a camera or motion sensor, analog sticks or a wheel, a
@@ -55,7 +61,7 @@ beside Chimera's program. Tools > Core Manager... lists the cores there.
 
 ## What is not proved
 
-One game was run: Excite Boxing. The other two games were not tried. The
+One game was run: Excite Boxing, whose match cannot be played (above). The other two games were not tried. The
 package was built and tested on x86_64 Linux only: Windows, macOS and
 aarch64 were not tried. docs/PLAN.md says what each test compares.
 
