@@ -12,7 +12,7 @@ tree="$root/extern/XaviXEmu"
 # name | files (space separated), in the order the patches apply
 series='
 0001-input-read-hook|src/core/xavix_machine.c src/core/xavix_machine.h
-0002-skip-drawing|src/core/drgqst_core.c
+0002-skip-drawing|src/core/drgqst_core.c src/core/drgqst_core.h src/core/drgqst_state.c
 '
 
 # a patch that comes out the same is left as it is, so that a build is not

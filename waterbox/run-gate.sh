@@ -339,8 +339,20 @@ if [ -n "${CHIMERA_ROOT:-}" ] && [ -x "$runner" ] && [ -f "$package" ] && [ "$ro
 	else
 		report "engine:rewind" FAIL "main RAM differs (kept states: $(cmp -s "$work/gz.ram" "$work/project.ram" && echo same || echo differs); rewind: $(cmp -s "$work/rw.ram" "$work/project.ram" && echo same || echo differs)): $(tail -1 "$work/rw.log")"
 	fi
+	# a Turbo seek runs frames without drawing them and stores states on the
+	# way: each must be the same bytes as a state stored after the same frames
+	# drawn (Chimera's turbo states check; the video unit is in no state)
+	"$runner" --project "$work/route.chimeraProject" "$package" --files "$files" \
+		--check-turbo-states 600,1200,$frames > "$work/turbo.log" 2>&1
+	turbo_rc=$?
+	turbo="$(sed -n 's/^turbo-states frame \([0-9]*\): \(the same\|differs\).*/\1 \2/p' "$work/turbo.log" | paste -sd, -)"
+	if [ "$turbo_rc" = 0 ] && [ "$(grep -c ': the same' "$work/turbo.log")" = 3 ]; then
+		report "engine:turbo-states" PASS "states at frames 600, 1200 and $frames of the route are the same bytes drawn or not ($turbo)"
+	else
+		report "engine:turbo-states" FAIL "${turbo:-no answer}: $(grep '^turbo-states  ' "$work/turbo.log" | head -3 | tr '\n' ' ')"
+	fi
 else
-	for l in engine:project engine:input-polls engine:rewind; do
+	for l in engine:project engine:input-polls engine:rewind engine:turbo-states; do
 		report "$l" SKIP "needs CHIMERA_ROOT with build/meson-linux/chimera-run and build/Cores/xavixemu.chimeraCore, and Excite Boxing"
 	done
 fi

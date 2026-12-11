@@ -1,18 +1,59 @@
 diff --git a/src/core/drgqst_core.c b/src/core/drgqst_core.c
-index 89d334a..2e4647b 100644
+index 89d334a..a36892e 100644
 --- a/src/core/drgqst_core.c
 +++ b/src/core/drgqst_core.c
-@@ -8,6 +8,9 @@
+@@ -8,6 +8,12 @@
  
  #include <string.h>
  
 +/* Chimera: set by the core's own interface (waterbox/cinterface.c). */
 +extern int chimera_render_enabled;
 +
++/* Chimera: see drgqst_core.h. */
++xavix_video *chimera_video_unit;
++
  static void sync_frame_audio(drgqst_core *core, uint32_t elapsed_cycles);
  
  static uint8_t cpu_read(void *opaque, xavix_cpu_bus_t bus, uint32_t address)
-@@ -731,6 +734,10 @@ const uint32_t *drgqst_core_run_frame(drgqst_core *core)
+@@ -407,7 +413,7 @@ static void configure_internal_cursor_watch(drgqst_core *core)
+ 		watch.enabled = 0;
+ 		break;
+ 	}
+-	xavix_video_set_sprite_watch(&core->video, &watch);
++	xavix_video_set_sprite_watch(DRGQST_VIDEO(core), &watch);
+ }
+ 
+ int drgqst_core_init_profile(drgqst_core *core, const uint8_t *rom,
+@@ -509,7 +515,7 @@ int drgqst_core_init_profile(drgqst_core *core, const uint8_t *rom,
+ 	if (profile == DRGQST_CORE_XAVIX2000_PARALLEL_NVRAM_SDB)
+ 		memset(core->machine.state.anport_regs, 0x01,
+ 			sizeof(core->machine.state.anport_regs));
+-	xavix_video_init(&core->video);
++	xavix_video_init(DRGQST_VIDEO(core));
+ 	configure_internal_cursor_watch(core);
+ 	core->ban_onep_aim_x = 0x80;
+ 	core->ban_onep_aim_y = 0x80;
+@@ -549,7 +555,7 @@ void drgqst_core_reset(drgqst_core *core)
+ 	}
+ 	xavix_cpu_reset(&core->cpu);
+ 	xavix_audio_reset(&core->audio);
+-	xavix_video_reset(&core->video);
++	xavix_video_reset(DRGQST_VIDEO(core));
+ 	configure_internal_cursor_watch(core);
+ 	core->frame_fraction = 0;
+ 	core->audio_frame_cycles = 0;
+@@ -683,8 +689,8 @@ static const uint32_t *render_frame(drgqst_core *core)
+ 	inputs.colmix_control = state->colmix_control;
+ 	inputs.read_program_byte = video_read;
+ 	inputs.read_program_opaque = &core->machine;
+-	xavix_video_render(&core->video, &inputs);
+-	return xavix_video_framebuffer(&core->video);
++	xavix_video_render(DRGQST_VIDEO(core), &inputs);
++	return xavix_video_framebuffer(DRGQST_VIDEO(core));
+ }
+ 
+ const uint32_t *drgqst_core_run_frame(drgqst_core *core)
+@@ -731,12 +737,16 @@ const uint32_t *drgqst_core_run_frame(drgqst_core *core)
  		core->machine.state.nmi_asserted = 1;
  		sync_interrupt_lines(core);
  	}
@@ -23,3 +64,57 @@ index 89d334a..2e4647b 100644
  	return render_frame(core);
  }
  
+ const uint32_t *drgqst_core_framebuffer(const drgqst_core *core)
+ {
+-	return core ? xavix_video_framebuffer(&core->video) : NULL;
++	return core ? xavix_video_framebuffer(DRGQST_VIDEO(core)) : NULL;
+ }
+ 
+ size_t drgqst_core_generate_audio(drgqst_core *core,
+@@ -760,12 +770,12 @@ const int16_t *drgqst_core_frame_audio(const drgqst_core *core)
+ 
+ int drgqst_core_feather_visible(const drgqst_core *core)
+ {
+-	return core && xavix_video_feather_visible(&core->video);
++	return core && xavix_video_feather_visible(DRGQST_VIDEO(core));
+ }
+ 
+ int drgqst_core_internal_cursor_visible(const drgqst_core *core)
+ {
+-	return core && xavix_video_feather_visible(&core->video);
++	return core && xavix_video_feather_visible(DRGQST_VIDEO(core));
+ }
+ 
+ static int signed_main_ram_word(const drgqst_core *core, unsigned address)
+diff --git a/src/core/drgqst_core.h b/src/core/drgqst_core.h
+index 78a96b0..8792938 100644
+--- a/src/core/drgqst_core.h
++++ b/src/core/drgqst_core.h
+@@ -72,6 +72,14 @@ typedef struct drgqst_core
+ 	uint8_t tvpc_keyboard_rows[8];
+ } drgqst_core;
+ 
++/* Chimera: where the video unit is - the picture and what drawing it leaves
++ * behind - when it is not the core's own (NULL, the default: it is). Every
++ * frame drawn rebuilds all of it from the machine and nothing in the machine
++ * reads it, so a host may put it in memory no savestate holds; a frame whose
++ * drawing is skipped then stores the same state as one drawn. */
++extern xavix_video *chimera_video_unit;
++#define DRGQST_VIDEO(core) (chimera_video_unit ? chimera_video_unit : &(core)->video)
++
+ int drgqst_core_init(drgqst_core *core, const uint8_t *rom, size_t rom_size);
+ int drgqst_core_init_profile(drgqst_core *core, const uint8_t *rom,
+ 	size_t rom_size, enum drgqst_core_profile profile);
+diff --git a/src/core/drgqst_state.c b/src/core/drgqst_state.c
+index c197b8b..e120868 100644
+--- a/src/core/drgqst_state.c
++++ b/src/core/drgqst_state.c
+@@ -654,7 +654,7 @@ int drgqst_state_load(drgqst_core *core, const uint8_t *input,
+ 
+ 	/* Presentation data is derived.  Keep the configured sprite watch, clear
+ 	 * stale output, and let the next host frame render the restored machine. */
+-	xavix_video_reset(&core->video);
++	xavix_video_reset(DRGQST_VIDEO(core));
+ 	memset(core->frame_audio, 0, sizeof(core->frame_audio));
+ 	core->audio_frame_cycles = 0;
+ 	core->audio_frame_position = 0;

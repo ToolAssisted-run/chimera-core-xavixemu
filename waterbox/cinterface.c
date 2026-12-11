@@ -18,6 +18,7 @@
  * camera, a motion sensor, an analog stick, a wheel, a keyboard or a card
  * scanner are recognised and refused with a message that says so (docs/PLAN.md).
  */
+#include <fenv.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -132,6 +133,14 @@ static void on_input_read(void)
 ECL_INVISIBLE int chimera_render_enabled = 1;
 
 ECL_EXPORT void SetRenderingEnabled(int on) { chimera_render_enabled = on != 0; }
+
+/* The video unit - the picture handed out and what drawing it leaves behind
+ * (the depth and owner of each pixel, the palette in colours, the frame's
+ * report) - is in no savestate (patches/0002). A Turbo seek runs frames
+ * without drawing them and stores states on the way; each must be the same
+ * bytes as a state stored after the same frames drawn. Every frame drawn
+ * rebuilds all of it from the machine and nothing in the machine reads it. */
+ECL_INVISIBLE static xavix_video g_videoUnit;
 
 /* ---- loading ---- */
 static uint8_t *read_file(const char *name, size_t maxSize, long *outSize)
@@ -311,6 +320,7 @@ ECL_EXPORT int Init(void)
 	if (!g_game)
 		return 0;
 
+	chimera_video_unit = &g_videoUnit;
 	if (!drgqst_core_init_profile(&g_core, g_rom, g_romSize, (enum drgqst_core_profile)g_game->profile))
 	{
 		snprintf(g_loadError, sizeof g_loadError, "error.no_machine");
@@ -390,6 +400,11 @@ ECL_EXPORT void FrameAdvance(uint64_t packed)
 	g_core.machine.state.input0 = input;
 
 	drgqst_core_run_frame(&g_core);
+	/* Drawing does floating point (the palette's colours), and the processor
+	 * keeps a note that a result was rounded until something clears it. That
+	 * note is in a savestate, so a frame drawn and one not drawn (a Turbo
+	 * seek) left different states. Nothing in the machine reads it. */
+	feclearexcept(FE_ALL_EXCEPT);
 }
 
 ECL_EXPORT uint32_t *GetVideoBgra(void) { return (uint32_t *)drgqst_core_framebuffer(&g_core); }

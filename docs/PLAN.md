@@ -117,7 +117,9 @@ second machine in the package and its own piece of work.
 - **Two patches** (patches/), both hooks:
   1. a function pointer called when the program reads the pad's register: the
      lag frames, and Chimera's input-poll callback;
-  2. a global that makes `drgqst_core_run_frame` skip drawing, for turbo.
+  2. a global that makes `drgqst_core_run_frame` skip drawing, for turbo,
+     and (2026-12-11) a pointer that puts the video unit outside the core,
+     where no savestate holds it.
   Upstream's `render_frame` is the last thing a frame does, writes only the
   picture, and the picture is not in the state image; the tests check that a
   run with half its frames undrawn ends in the same machine.
@@ -179,6 +181,7 @@ sources.
 | engine:project | chimera-run plays a project of the game and the route: main RAM and the last picture are the native reference's | yes |
 | engine:input-polls | 1811 reads of the pad reach Chimera in 1800 frames; counting moves nothing | yes |
 | engine:rewind | with a state kept every 300 frames, and with a rewind to frame 1000, the run ends in the same main RAM | yes |
+| engine:turbo-states | Chimera's turbo states check: states at frames 600, 1200 and 1800 of the route, stored after the frames played drawn and played undrawn (as a Turbo seek plays them), are the same bytes | yes |
 | frontend (run-frontend.sh) | the window plays the route: main RAM equals the native reference's; the package's keybinds are the window's | yes |
 
 Speed, on a machine at a load average of about 240 (so slow): native 600
@@ -231,6 +234,39 @@ accepting Excite Boxing, with the README saying what works (user-decided,
   right one in 0.4.1.
 - **A misleading name.** MAME calls bit `$04` "Jump" in IDATEN Jump; this
   core calls it Pause, as upstream's docs do. It is wired either way.
+
+## 2026-12-11: the video unit is in no state (Chimera's turbo states check)
+
+Chimera's Turbo seek runs frames without drawing them
+(`SetRenderingEnabled(0)`) and stores states on the way. The video unit
+(`xavix_video`: the picture handed out, the depth and owner of each pixel,
+the palette in colours and the frame's report) was part of the machine
+struct `g_core`, in memory a state holds, so a state stored on an undrawn
+frame held the last picture drawn before the seek, and one stored on the
+same frame played drawn held that frame's. The machine was the same, but
+the states were not the same bytes, and TAStudio's state history check
+reported them as bad. Chimera's check named `g_core + 0x5863` (346,365
+bytes) and `g_core + 0x5a278` (45 bytes).
+
+Every frame drawn rebuilds all of the video unit from the machine, and
+nothing in the machine reads it (only upstream's Windows program reads the
+feather report, which this core does not build), so patch 0002 now lets the
+host put it outside the core: `chimera_video_unit`, NULL by default, so
+upstream's own tests and the native harness run as before. The core points
+it at `g_videoUnit`, which is `ECL_INVISIBLE`.
+
+The check then found one more difference, outside the memory: the
+processor's floating point status. Drawing works out the palette's colours
+in floating point, which leaves the "a result was rounded" flag set in
+MXCSR (0x1fa0 against 0x1f80), and a state holds that register. The core
+now clears the flags at the end of every frame (`feclearexcept`); nothing
+in the machine reads them.
+
+A state of the route at frame 1700, every frame drawn, went from 412,190 to
+68,304 bytes. The check runs in the test script as `engine:turbo-states`,
+with the other checks through `chimera-run`: it needs Excite Boxing, so on
+CI it says SKIP. With the video unit put back in the core, broken on
+purpose, it failed and named `g_core`.
 
 ## Questions for the owner
 
